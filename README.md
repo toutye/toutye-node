@@ -44,8 +44,9 @@ await toutye.messages.send({
 
 ## Lists
 
-A list call returns one page, newest first: `{ data: [...] }`. Page with `limit` and `before`
-(the `createdAt` of the last item you have). `listAutoPaging` walks every page for you:
+A list call returns one page, newest first: `{ data: [...] }`. Page with `limit`, `before` (the
+`createdAt` of the last item you have) and `beforeId` (its `id`, so items made in the same instant
+are not skipped; events use their `created` time). `listAutoPaging` walks every page for you:
 
 ```ts
 const page = await toutye.messages.list({ limit: 50, direction: "in" });
@@ -88,7 +89,7 @@ from now is refused. Event ids repeat when a delivery is retried: skip ids you h
 ## Errors
 
 Every error is a `ToutyeError` with `status`, `code` (stable, build on it), `message` (the API's
-own words), `field` and `requestId`.
+own words), `field` and `requestId` (the answer's `X-Request-Id`: quote it to Toutye support).
 
 | Status | Class |
 | --- | --- |

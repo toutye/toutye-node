@@ -734,6 +734,20 @@ export interface EndpointVerificationEvent {
   data: EndpointVerificationData;
 }
 
+export interface WebhookTestData {
+  /** A test sent from the Toutye app; nothing happened. */
+  message: string;
+}
+
+export interface WebhookTestEvent {
+  /** The event's id; repeats of the same event keep it. */
+  id: string;
+  type: "webhook.test";
+  /** When it happened (ISO 8601). */
+  created: string;
+  data: WebhookTestData;
+}
+
 /** The JSON body Toutye POSTs to your webhook address. */
-export type WebhookEvent = (MessageReceivedEvent | MessageSentEvent | MessageDeliveredEvent | MessageReadEvent | MessageFailedEvent | ConversationOpenedEvent | ConversationClosedEvent | ContactOptedOutEvent | ContactOptedInEvent | TemplateStatusChangedEvent | CampaignFinishedEvent | NumberStatusChangedEvent | NumberQualityChangedEvent | WalletLowBalanceEvent | WalletTopUpReceivedEvent | EndpointVerificationEvent);
+export type WebhookEvent = (MessageReceivedEvent | MessageSentEvent | MessageDeliveredEvent | MessageReadEvent | MessageFailedEvent | ConversationOpenedEvent | ConversationClosedEvent | ContactOptedOutEvent | ContactOptedInEvent | TemplateStatusChangedEvent | CampaignFinishedEvent | NumberStatusChangedEvent | NumberQualityChangedEvent | WalletLowBalanceEvent | WalletTopUpReceivedEvent | EndpointVerificationEvent | WebhookTestEvent);
 

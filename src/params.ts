@@ -59,6 +59,8 @@ export interface PageParams {
   limit?: number;
   /** Items created before this time: the createdAt of the last item you have. */
   before?: string | Date;
+  /** With before: the id of the last item you have, so items created at the same instant are not skipped. */
+  beforeId?: string;
 }
 
 export interface MessageListParams extends PageParams {

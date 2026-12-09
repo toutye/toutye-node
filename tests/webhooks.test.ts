@@ -48,6 +48,13 @@ describe("webhooks.verify", () => {
     expect(() => webhooks.verify(body, { "toutye-timestamp": String(ts), "toutye-signature": header }, "whsec_third")).toThrow(SignatureError);
   });
 
+  it("returns a typed webhook.test event", () => {
+    const ts = now();
+    const raw = JSON.stringify({ id: "evt_t", type: "webhook.test", created: "2026-12-09T10:00:00.000Z", data: { message: "This is a test from Toutye." } });
+    const event = webhooks.verify(raw, { "toutye-timestamp": String(ts), "toutye-signature": `v1=${hmac(secret, ts, raw)}` }, secret);
+    expect(event.type === "webhook.test" ? event.data.message : null).toBe("This is a test from Toutye.");
+  });
+
   it("signs the way Toutye documents", () => {
     expect(webhooks.sign(body, secret, 1765274400)).toBe(hmac(secret, 1765274400, body));
   });

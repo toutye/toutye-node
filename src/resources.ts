@@ -6,28 +6,27 @@ import type * as T from "./types";
 const id = (v: string) => encodeURIComponent(v);
 
 /**
- * Every item of a list, page after page. Paged lists ask for the next page with
- * `before` = the createdAt of the last item, and stop at an empty or short page.
+ * Every item of a list, page after page. Paged lists ask for the next page with `before` = the
+ * last item's time (createdAt; created for events) and `beforeId` = its id, and stop at an empty
+ * page, or a short one when you gave a limit. Unpaged lists (no cursor) make one call.
  */
-async function* autoPage<I>(
+async function* autoPage<I extends { id: string }>(
   load: (query: Query) => Promise<{ data: I[] }>,
   query: Query,
-  cursor: ((item: I) => string | undefined) | null,
+  cursor: "createdAt" | "created" | null,
 ): AsyncGenerator<I, void, undefined> {
   let q: Query = { ...query };
   for (;;) {
     const page = await load(q);
     yield* page.data;
-    if (!cursor || page.data.length === 0) return;
-    const limit = typeof q.limit === "number" ? q.limit : undefined;
-    if (limit !== undefined && page.data.length < limit) return;
-    const next = cursor(page.data[page.data.length - 1]!);
-    if (!next || next === q.before) return;
-    q = { ...q, before: next };
+    const last = page.data[page.data.length - 1];
+    if (!cursor || !last) return;
+    if (typeof q.limit === "number" && page.data.length < q.limit) return;
+    const before = (last as unknown as Record<string, string | undefined>)[cursor];
+    if (!before) return;
+    q = { ...q, before, beforeId: last.id };
   }
 }
-
-const createdAt = (item: { createdAt: string }) => item.createdAt;
 
 const dates = <Q extends object>(q: Q | undefined, ...keys: string[]): Query => {
   const out: Query = { ...(q as Query | undefined) };
@@ -66,7 +65,7 @@ export class Messages {
   }
 
   listAutoPaging(params?: P.MessageListParams, options?: RequestOptions): AsyncGenerator<T.Message, void, undefined> {
-    return autoPage((q) => this.list(q as P.MessageListParams, options), dates(params, "before", "since"), createdAt);
+    return autoPage((q) => this.list(q as P.MessageListParams, options), dates(params, "before", "since"), "createdAt");
   }
 
   get(messageId: string, options?: RequestOptions): Promise<T.Message> {
@@ -96,7 +95,7 @@ export class Contacts {
   }
 
   listAutoPaging(params?: P.ContactListParams, options?: RequestOptions): AsyncGenerator<T.Contact, void, undefined> {
-    return autoPage((q) => this.list(q as P.ContactListParams, options), dates(params, "before"), createdAt);
+    return autoPage((q) => this.list(q as P.ContactListParams, options), dates(params, "before"), "createdAt");
   }
 
   get(contactId: string, options?: RequestOptions): Promise<T.Contact> {
@@ -125,7 +124,7 @@ export class Conversations {
   }
 
   listAutoPaging(params?: P.ConversationListParams, options?: RequestOptions): AsyncGenerator<T.Conversation, void, undefined> {
-    return autoPage((q) => this.list(q as P.ConversationListParams, options), dates(params, "before"), createdAt);
+    return autoPage((q) => this.list(q as P.ConversationListParams, options), dates(params, "before"), "createdAt");
   }
 
   get(conversationId: string, params?: P.ConversationGetParams, options?: RequestOptions): Promise<T.ConversationWithMessages> {
@@ -312,8 +311,8 @@ export class Events {
     return this.core.request({ method: "GET", path: "/v1/events", query: dates(params, "before"), options });
   }
 
-  /** Events carry `created` (not createdAt): it is the next page's `before`. */
+  /** Every event, paged on its `created` time and id. */
   listAutoPaging(params?: P.EventListParams, options?: RequestOptions): AsyncGenerator<T.Event, void, undefined> {
-    return autoPage((q) => this.list(q as P.EventListParams, options), dates(params, "before"), (e) => e.created);
+    return autoPage((q) => this.list(q as P.EventListParams, options), dates(params, "before"), "created");
   }
 }
