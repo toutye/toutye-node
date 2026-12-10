@@ -62,6 +62,8 @@ export interface Message {
 /** Messages, newest first. */
 export interface MessageList {
   data: Array<Message>;
+  /** true when there is another page: ask again with before and beforeId set from the last item. */
+  hasMore: boolean;
 }
 
 /** One message of a batch: the message admitted, or why it was refused. */
@@ -124,6 +126,8 @@ export interface Contact {
 /** Contacts, newest first. */
 export interface ContactList {
   data: Array<Contact>;
+  /** true when there is another page: ask again with before and beforeId set from the last item. */
+  hasMore: boolean;
 }
 
 /** An erase request, done within minutes. */
@@ -170,6 +174,8 @@ export interface Conversation {
 /** Conversations, newest first. */
 export interface ConversationList {
   data: Array<Conversation>;
+  /** true when there is another page: ask again with before and beforeId set from the last item. */
+  hasMore: boolean;
 }
 
 /** A conversation with its newest messages. */
@@ -435,6 +441,8 @@ export interface Event {
 /** Events, newest first. */
 export interface EventList {
   data: Array<Event>;
+  /** true when there is another page: ask again with before and beforeId set from the last item. */
+  hasMore: boolean;
 }
 
 export interface MessageReceivedData {
@@ -445,6 +453,7 @@ export interface MessageReceivedData {
   type: string;
   /** The message in WhatsApp Cloud API form. */
   content: Record<string, unknown>;
+  /** When it arrived (ISO 8601). */
   at: string;
 }
 
@@ -544,8 +553,8 @@ export interface MessageFailedEvent {
 export interface ConversationOpenedData {
   conversationId: string;
   contactId: string;
-  /** The team member who reopened it. */
-  by?: string;
+  /** The team member who reopened it; null when the person wrote first. */
+  by: string | null;
 }
 
 export interface ConversationOpenedEvent {

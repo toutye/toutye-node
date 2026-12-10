@@ -44,9 +44,9 @@ await toutye.messages.send({
 
 ## Lists
 
-A list call returns one page, newest first: `{ data: [...] }`. Page with `limit`, `before` (the
-`createdAt` of the last item you have) and `beforeId` (its `id`, so items made in the same instant
-are not skipped; events use their `created` time). `listAutoPaging` walks every page for you:
+A list call returns one page, newest first: `{ data: [...], hasMore }`. While `hasMore` is true,
+ask for the next page with `before` (the `createdAt` of the last item you have) and `beforeId`
+(its `id`); events use their `created` time. `listAutoPaging` walks every page for you:
 
 ```ts
 const page = await toutye.messages.list({ limit: 50, direction: "in" });

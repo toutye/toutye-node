@@ -318,45 +318,58 @@ describe("retries", () => {
 });
 
 describe("paging", () => {
-  it("pages with before = createdAt and beforeId = id of the last item, and stops at an empty page", async () => {
-    const page1 = { data: [message({ id: "a", createdAt: "2026-12-09T10:00:03.000Z" }), message({ id: "b", createdAt: "2026-12-09T10:00:02.000Z" })] };
-    const page2 = { data: [message({ id: "c", createdAt: "2026-12-09T10:00:01.000Z" })] };
-    const { client, calls } = fake(json(200, page1), json(200, page2), json(200, { data: [] }));
+  it("follows hasMore with before = createdAt and beforeId = id of the last item", async () => {
+    const page1 = { data: [message({ id: "a", createdAt: "2026-12-09T10:00:03.000Z" }), message({ id: "b", createdAt: "2026-12-09T10:00:02.000Z" })], hasMore: true };
+    const page2 = { data: [message({ id: "c", createdAt: "2026-12-09T10:00:01.000Z" })], hasMore: false };
+    const { client, calls } = fake(json(200, page1), json(200, page2));
     const ids: string[] = [];
     for await (const m of client.messages.listAutoPaging({ direction: "out" })) ids.push(m.id);
     expect(ids).toEqual(["a", "b", "c"]);
-    expect(calls.map((c) => c.url.searchParams.get("before"))).toEqual([null, "2026-12-09T10:00:02.000Z", "2026-12-09T10:00:01.000Z"]);
-    expect(calls.map((c) => c.url.searchParams.get("beforeId"))).toEqual([null, "b", "c"]);
+    expect(calls.map((c) => [c.url.searchParams.get("before"), c.url.searchParams.get("beforeId")])).toEqual([[null, null], ["2026-12-09T10:00:02.000Z", "b"]]);
     expect(calls.every((c) => c.url.searchParams.get("direction") === "out")).toBe(true);
   });
 
-  it("stops at a short page when a limit is given", async () => {
-    const { client, calls } = fake(json(200, { data: [message({ id: "a" }), message({ id: "b", createdAt: "2026-12-09T09:00:00.000Z" })] }), json(200, { data: [message({ id: "c", createdAt: "2026-12-09T08:00:00.000Z" })] }));
+  it("keeps going after a short page while hasMore is true", async () => {
+    const { client, calls } = fake(
+      json(200, { data: [message({ id: "a" })], hasMore: true }),
+      json(200, { data: [message({ id: "b", createdAt: "2026-12-09T09:00:00.000Z" })], hasMore: false }),
+    );
     const ids: string[] = [];
-    for await (const m of client.messages.listAutoPaging({ limit: 2 })) ids.push(m.id);
-    expect(ids).toEqual(["a", "b", "c"]);
+    for await (const m of client.messages.listAutoPaging({ limit: 5 })) ids.push(m.id);
+    expect(ids).toEqual(["a", "b"]);
     expect(calls).toHaveLength(2);
-    expect(calls[1]!.url.searchParams.get("limit")).toBe("2");
-    expect(calls[1]!.url.searchParams.get("beforeId")).toBe("b");
+    expect(calls[1]!.url.searchParams.get("limit")).toBe("5");
+    expect(calls[1]!.url.searchParams.get("beforeId")).toBe("a");
+  });
+
+  it("stops on hasMore false even when the limit is above the server's maximum", async () => {
+    const { client, calls } = fake(json(200, { data: [message({ id: "a" }), message({ id: "b", createdAt: "2026-12-09T09:00:00.000Z" })], hasMore: false }));
+    const ids: string[] = [];
+    for await (const m of client.messages.listAutoPaging({ limit: 1000 })) ids.push(m.id);
+    expect(ids).toEqual(["a", "b"]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("pages through items made in the same instant", async () => {
+    const at = "2026-12-09T10:00:00.000Z";
+    const { client, calls } = fake(
+      json(200, { data: [message({ id: "m3", createdAt: at }), message({ id: "m2", createdAt: at })], hasMore: true }),
+      json(200, { data: [message({ id: "m1", createdAt: at })], hasMore: false }),
+    );
+    const ids: string[] = [];
+    for await (const m of client.messages.listAutoPaging()) ids.push(m.id);
+    expect(ids).toEqual(["m3", "m2", "m1"]);
+    expect(calls.map((c) => [c.url.searchParams.get("before"), c.url.searchParams.get("beforeId")])).toEqual([[null, null], [at, "m2"]]);
   });
 
   it("pages events by their created time and id", async () => {
     const ev = (id: string, created: string) => ({ id, type: "message.sent", created, data: {} });
-    const { client, calls } = fake(json(200, { data: [ev("e1", "2026-12-09T10:00:00.000Z")] }), json(200, { data: [] }));
+    const { client, calls } = fake(json(200, { data: [ev("e1", "2026-12-09T10:00:00.000Z")], hasMore: true }), json(200, { data: [], hasMore: false }));
     const ids: string[] = [];
     for await (const e of client.events.listAutoPaging()) ids.push(e.id);
     expect(ids).toEqual(["e1"]);
     expect(calls[1]!.url.searchParams.get("before")).toBe("2026-12-09T10:00:00.000Z");
     expect(calls[1]!.url.searchParams.get("beforeId")).toBe("e1");
-  });
-
-  it("pages through items made in the same instant", async () => {
-    const at = "2026-12-09T10:00:00.000Z";
-    const { client, calls } = fake(json(200, { data: [message({ id: "m3", createdAt: at }), message({ id: "m2", createdAt: at })] }), json(200, { data: [message({ id: "m1", createdAt: at })] }), json(200, { data: [] }));
-    const ids: string[] = [];
-    for await (const m of client.messages.listAutoPaging()) ids.push(m.id);
-    expect(ids).toEqual(["m3", "m2", "m1"]);
-    expect(calls.map((c) => [c.url.searchParams.get("before"), c.url.searchParams.get("beforeId")])).toEqual([[null, null], [at, "m2"], [at, "m1"]]);
   });
 
   it("reads an unpaged list in one call", async () => {
@@ -367,8 +380,8 @@ describe("paging", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("stops where a later page can be stopped early", async () => {
-    const { client, calls } = fake(json(200, { data: [message({ id: "a" }), message({ id: "b", createdAt: "2026-12-09T09:00:00.000Z" })] }));
+  it("asks for no page it does not need", async () => {
+    const { client, calls } = fake(json(200, { data: [message({ id: "a" }), message({ id: "b" })], hasMore: true }));
     for await (const m of client.messages.listAutoPaging()) if (m.id === "a") break;
     expect(calls).toHaveLength(1);
   });

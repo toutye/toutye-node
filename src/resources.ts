@@ -6,12 +6,12 @@ import type * as T from "./types";
 const id = (v: string) => encodeURIComponent(v);
 
 /**
- * Every item of a list, page after page. Paged lists ask for the next page with `before` = the
- * last item's time (createdAt; created for events) and `beforeId` = its id, and stop at an empty
- * page, or a short one when you gave a limit. Unpaged lists (no cursor) make one call.
+ * Every item of a list, page after page. Paged lists answer `hasMore`; while it is true the next
+ * page is asked with `before` = the last item's time (createdAt; created for events) and
+ * `beforeId` = its id. Unpaged lists (no cursor) make one call.
  */
 async function* autoPage<I extends { id: string }>(
-  load: (query: Query) => Promise<{ data: I[] }>,
+  load: (query: Query) => Promise<{ data: I[]; hasMore?: boolean }>,
   query: Query,
   cursor: "createdAt" | "created" | null,
 ): AsyncGenerator<I, void, undefined> {
@@ -20,8 +20,7 @@ async function* autoPage<I extends { id: string }>(
     const page = await load(q);
     yield* page.data;
     const last = page.data[page.data.length - 1];
-    if (!cursor || !last) return;
-    if (typeof q.limit === "number" && page.data.length < q.limit) return;
+    if (!cursor || page.hasMore !== true || !last) return;
     const before = (last as unknown as Record<string, string | undefined>)[cursor];
     if (!before) return;
     q = { ...q, before, beforeId: last.id };
