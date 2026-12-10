@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Toutye, {
+  VERSION,
   AuthenticationError,
   ConflictError,
   ConnectionError,
@@ -90,7 +91,7 @@ describe("client", () => {
     expect(c.method).toBe("POST");
     expect(c.url.toString()).toBe("https://api.example.test/v1/messages");
     expect(c.headers.authorization).toBe("Bearer tk_test_123");
-    expect(c.headers["user-agent"]).toBe("toutye-node/1.0.0");
+    expect(c.headers["user-agent"]).toBe(`toutye-node/${VERSION}`);
     expect(c.headers["content-type"]).toBe("application/json");
     expect(c.headers["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(c.body).toEqual({ to: "+15550001111", type: "text", text: { body: "hi" }, idempotencyKey: c.headers["idempotency-key"] });
