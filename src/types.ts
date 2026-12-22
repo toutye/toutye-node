@@ -99,8 +99,10 @@ export interface BatchAnswer {
 /** A person you message. */
 export interface Contact {
   id: string;
-  /** International form, like +2250700000000. */
-  phone: string;
+  /** International form, like +2250700000000. Null for a person who writes from a WhatsApp username and shares no phone, and for an erased one. */
+  phone: string | null;
+  /** The WhatsApp username, without @, when the person has one. */
+  username: string | null;
   name: string | null;
   email: string | null;
   language: string | null;
@@ -117,6 +119,8 @@ export interface Contact {
   restricted: boolean;
   /** When the person last wrote. */
   lastSeenAt: string | null;
+  /** When this person's data was erased, on their request; null for everyone else. Their phone, name and details are empty then: erase your own copy too. */
+  erasedAt: string | null;
   /** When the contact was created. */
   createdAt: string;
   /** When it last changed. */
@@ -145,9 +149,10 @@ export interface Conversation {
   /** The number this conversation is on. */
   numberId: string;
   contactId: string;
-  /** The person's phone and name. */
+  /** The person's phone (null when WhatsApp shares none), username and name. */
   contact: {
-    phone: string;
+    phone: string | null;
+    username: string | null;
     name: string | null;
   };
   /** open, snoozed or closed. */
@@ -184,9 +189,10 @@ export interface ConversationWithMessages {
   /** The number this conversation is on. */
   numberId: string;
   contactId: string;
-  /** The person's phone and name. */
+  /** The person's phone (null when WhatsApp shares none), username and name. */
   contact: {
-    phone: string;
+    phone: string | null;
+    username: string | null;
     name: string | null;
   };
   /** open, snoozed or closed. */
@@ -210,6 +216,8 @@ export interface ConversationWithMessages {
   createdAt: string;
   /** The newest messages, oldest first. */
   messages: Array<Message>;
+  /** true when the conversation has older messages: read them with GET /v1/messages?conversationId=, before and beforeId set from the first one here. */
+  hasMore: boolean;
 }
 
 /** A message template approved (or waiting) at Meta. */
@@ -234,15 +242,25 @@ export interface Template {
   updatedAt: string;
 }
 
-/** Templates, last changed first. */
+/** Templates, newest first. */
 export interface TemplateList {
   data: Array<Template>;
+  /** true when there is another page: ask again with before and beforeId set from the last item. */
+  hasMore: boolean;
 }
 
 /** The item was deleted. */
 export interface Deleted {
   id: string;
   deleted: true;
+}
+
+/** The address was deleted. */
+export interface WebhookEndpointDeleted {
+  id: string;
+  deleted: true;
+  /** Events that still waited for this address: they are never sent. */
+  eventsNotSent: number;
 }
 
 /** A template sent to many contacts. */
@@ -269,11 +287,13 @@ export interface Campaign {
   };
   /** draft, scheduled, running, paused, done or cancelled. */
   status: string;
+  /** Why it paused by itself, when it did: spend_cap, wallet_empty, number_paused, ... */
+  stopReason: string | null;
   /** When it starts, when scheduled. */
   scheduledAt: string | null;
   /** Messages a minute; null follows the number's own pace. */
   ratePerMinute: number | null;
-  /** Counts by state: queued, sent, delivered, read, replied, failed, ... */
+  /** Counts of people: waiting, sent, delivered, read, replied, failed, ... A list gives them as they were when the sending ended; the campaign itself, as they are now. A sent message is one WhatsApp took and did not report as failed. */
   totals: Record<string, number>;
   /** What it cost so far, in micros of your wallet currency. */
   costMicros: number;
@@ -288,6 +308,8 @@ export interface Campaign {
 /** Campaigns, newest first. */
 export interface CampaignList {
   data: Array<Campaign>;
+  /** true when there is another page: ask again with before and beforeId set from the last item. */
+  hasMore: boolean;
 }
 
 /** A file uploaded for messages. */
@@ -309,7 +331,7 @@ export interface Account {
   name: string;
   /** ISO country code. */
   country: string;
-  /** self_service, assisted or managed. */
+  /** trial (no way to a number chosen yet), self_service, assisted or managed. */
   offer: string;
   /** active, suspended or closed. */
   status: string;
@@ -347,8 +369,14 @@ export interface Number {
   status: string;
   /** Meta's quality rating: GREEN, YELLOW, RED or UNKNOWN. */
   qualityRating: string | null;
-  /** Meta's limit on new conversations a day. */
+  /** Meta's limit for the business the number belongs to, shared by all its numbers: TIER_250, TIER_2K, TIER_10K, TIER_100K or TIER_UNLIMITED. null while Meta has not said it. */
   messagingLimit: string | null;
+  /** Different people you may write to first in 24 hours. On a managed number, your part of the limit. null without a limit. */
+  newPeoplePerDay: number | null;
+  /** How many of them are left now. Answers to people who wrote to you are not counted. null without a limit. */
+  newPeopleLeft: number | null;
+  /** false while Meta has not said its limit: the lowest one counts until then. */
+  limitKnown: boolean;
   /** true while sending from this number is paused. */
   paused: boolean;
 }
@@ -386,9 +414,11 @@ export interface WebhookEndpoint {
   id: string;
   accountId: string;
   url: string;
+  /** live: it gets the events of your real numbers. test: those of the free trial. */
+  mode: "live" | "test";
   /** The events it receives; "*" means all. */
   events: Array<string>;
-  /** unverified, active, paused or suspended. */
+  /** unverified, active, paused (by you) or suspended (Toutye stopped it after days without an answer). */
   status: string;
   /** After a secret change, the old secret still signs until this time. */
   previousValidUntil: string | null;
@@ -403,9 +433,11 @@ export interface WebhookEndpointCreated {
   id: string;
   accountId: string;
   url: string;
+  /** live: it gets the events of your real numbers. test: those of the free trial. */
+  mode: "live" | "test";
   /** The events it receives; "*" means all. */
   events: Array<string>;
-  /** unverified, active, paused or suspended. */
+  /** unverified, active, paused (by you) or suspended (Toutye stopped it after days without an answer). */
   status: string;
   /** After a secret change, the old secret still signs until this time. */
   previousValidUntil: string | null;
@@ -434,6 +466,8 @@ export interface Event {
   type: string;
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   /** What happened; its fields depend on the type (see WebhookEvent). */
   data: Record<string, unknown>;
 }
@@ -448,8 +482,16 @@ export interface EventList {
 export interface MessageReceivedData {
   messageId: string;
   conversationId: string;
-  /** The person's phone. */
-  from: string;
+  /** The number of yours the person wrote to. */
+  numberId: string;
+  /** The person's name, when known. */
+  name: string | null;
+  /** The person's phone; null when WhatsApp shares none. */
+  from: string | null;
+  /** WhatsApp's id of this person for your business. */
+  userId: string | null;
+  /** The WhatsApp username, when the person has one. */
+  username: string | null;
   type: string;
   /** The message in WhatsApp Cloud API form. */
   content: Record<string, unknown>;
@@ -463,6 +505,8 @@ export interface MessageReceivedEvent {
   type: "message.received";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: MessageReceivedData;
 }
 
@@ -473,6 +517,10 @@ export interface MessageSentData {
   to: string | null;
   /** The campaign it belongs to. */
   campaignId: string | null;
+  /** The number of yours that sent it. */
+  numberId: string;
+  /** Your own reference, as you gave it with the message. */
+  clientRef: string | null;
   /** When it happened (ISO 8601). */
   at: string;
 }
@@ -483,6 +531,8 @@ export interface MessageSentEvent {
   type: "message.sent";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: MessageSentData;
 }
 
@@ -493,6 +543,10 @@ export interface MessageDeliveredData {
   to: string | null;
   /** The campaign it belongs to. */
   campaignId: string | null;
+  /** The number of yours that sent it. */
+  numberId: string;
+  /** Your own reference, as you gave it with the message. */
+  clientRef: string | null;
   /** When it happened (ISO 8601). */
   at: string;
 }
@@ -503,6 +557,8 @@ export interface MessageDeliveredEvent {
   type: "message.delivered";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: MessageDeliveredData;
 }
 
@@ -513,6 +569,10 @@ export interface MessageReadData {
   to: string | null;
   /** The campaign it belongs to. */
   campaignId: string | null;
+  /** The number of yours that sent it. */
+  numberId: string;
+  /** Your own reference, as you gave it with the message. */
+  clientRef: string | null;
   /** When it happened (ISO 8601). */
   at: string;
 }
@@ -523,6 +583,8 @@ export interface MessageReadEvent {
   type: "message.read";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: MessageReadData;
 }
 
@@ -533,6 +595,10 @@ export interface MessageFailedData {
   to: string | null;
   /** The campaign it belongs to. */
   campaignId: string | null;
+  /** The number of yours that sent it. */
+  numberId: string;
+  /** Your own reference, as you gave it with the message. */
+  clientRef: string | null;
   /** When it happened (ISO 8601). */
   at: string;
   error: {
@@ -547,11 +613,14 @@ export interface MessageFailedEvent {
   type: "message.failed";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: MessageFailedData;
 }
 
 export interface ConversationOpenedData {
   conversationId: string;
+  numberId: string;
   contactId: string;
   /** The team member who reopened it; null when the person wrote first. */
   by: string | null;
@@ -563,11 +632,14 @@ export interface ConversationOpenedEvent {
   type: "conversation.opened";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: ConversationOpenedData;
 }
 
 export interface ConversationClosedData {
   conversationId: string;
+  numberId: string;
   contactId: string;
   /** The team member who closed it; null for the API or automatic closing. */
   by: string | null;
@@ -579,17 +651,19 @@ export interface ConversationClosedEvent {
   type: "conversation.closed";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: ConversationClosedData;
 }
 
 export interface ContactOptedOutData {
   contactId: string;
-  phone: string;
-  /** console, api, keyword, opt_in_link, import or campaign. */
+  phone: string | null;
+  /** console, api, keyword (the person wrote a stop or start word), whatsapp (the person chose it in WhatsApp), opt_in_link or import. */
   source: string;
   /** Scheduled marketing messages cancelled by the opt-out. */
   cancelledMessageIds?: Array<string>;
-  /** The opt-in link used. */
+  /** The opt-in link used, when the person joined by one. */
   linkId?: string;
 }
 
@@ -599,17 +673,19 @@ export interface ContactOptedOutEvent {
   type: "contact.opted_out";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: ContactOptedOutData;
 }
 
 export interface ContactOptedInData {
   contactId: string;
-  phone: string;
-  /** console, api, keyword, opt_in_link, import or campaign. */
+  phone: string | null;
+  /** console, api, keyword (the person wrote a stop or start word), whatsapp (the person chose it in WhatsApp), opt_in_link or import. */
   source: string;
   /** Scheduled marketing messages cancelled by the opt-out. */
   cancelledMessageIds?: Array<string>;
-  /** The opt-in link used. */
+  /** The opt-in link used, when the person joined by one. */
   linkId?: string;
 }
 
@@ -619,7 +695,45 @@ export interface ContactOptedInEvent {
   type: "contact.opted_in";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: ContactOptedInData;
+}
+
+export interface ContactErasedData {
+  /** The contact whose data was erased. Erase your own copy of this person too. */
+  contactId: string;
+}
+
+export interface ContactErasedEvent {
+  /** The event's id; repeats of the same event keep it. */
+  id: string;
+  type: "contact.erased";
+  /** When it happened (ISO 8601). */
+  created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
+  data: ContactErasedData;
+}
+
+export interface ContactBlockLiftedData {
+  contactId: string;
+  phone: string | null;
+  /** console or api: where your team lifted “Do not message”. */
+  source: string;
+  /** What the person agreed to now. unknown: they may be written to, but they must agree again before marketing. */
+  consent: "granted" | "unknown";
+}
+
+export interface ContactBlockLiftedEvent {
+  /** The event's id; repeats of the same event keep it. */
+  id: string;
+  type: "contact.block_lifted";
+  /** When it happened (ISO 8601). */
+  created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
+  data: ContactBlockLiftedData;
 }
 
 export interface TemplateStatusChangedData {
@@ -639,6 +753,8 @@ export interface TemplateStatusChangedEvent {
   type: "template.status_changed";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: TemplateStatusChangedData;
 }
 
@@ -655,6 +771,8 @@ export interface CampaignFinishedEvent {
   type: "campaign.finished";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: CampaignFinishedData;
 }
 
@@ -663,7 +781,7 @@ export interface NumberStatusChangedData {
   phone: string;
   /** The number's state now: connected, disconnected, deregistered, paused or another Meta state. */
   status: string;
-  /** Meta's event, or name_approved / name_rejected for a display name decision. */
+  /** Meta's event, or for a display name name_approved, name_declined or another Meta state of the name. */
   event?: string | null;
   /** The display name asked for, on a name decision. */
   name?: string | null;
@@ -675,6 +793,8 @@ export interface NumberStatusChangedEvent {
   type: "number.status_changed";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: NumberStatusChangedData;
 }
 
@@ -695,6 +815,8 @@ export interface NumberQualityChangedEvent {
   type: "number.quality_changed";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: NumberQualityChangedData;
 }
 
@@ -710,6 +832,8 @@ export interface WalletLowBalanceEvent {
   type: "wallet.low_balance";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: WalletLowBalanceData;
 }
 
@@ -726,6 +850,8 @@ export interface WalletTopUpReceivedEvent {
   type: "wallet.top_up_received";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: WalletTopUpReceivedData;
 }
 
@@ -740,6 +866,8 @@ export interface EndpointVerificationEvent {
   type: "endpoint.verification";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: EndpointVerificationData;
 }
 
@@ -754,9 +882,10 @@ export interface WebhookTestEvent {
   type: "webhook.test";
   /** When it happened (ISO 8601). */
   created: string;
+  /** false for an event of the free trial (the shared free-trial number) or a test; true for a real one. */
+  livemode: boolean;
   data: WebhookTestData;
 }
 
 /** The JSON body Toutye POSTs to your webhook address. */
-export type WebhookEvent = (MessageReceivedEvent | MessageSentEvent | MessageDeliveredEvent | MessageReadEvent | MessageFailedEvent | ConversationOpenedEvent | ConversationClosedEvent | ContactOptedOutEvent | ContactOptedInEvent | TemplateStatusChangedEvent | CampaignFinishedEvent | NumberStatusChangedEvent | NumberQualityChangedEvent | WalletLowBalanceEvent | WalletTopUpReceivedEvent | EndpointVerificationEvent | WebhookTestEvent);
-
+export type WebhookEvent = (MessageReceivedEvent | MessageSentEvent | MessageDeliveredEvent | MessageReadEvent | MessageFailedEvent | ConversationOpenedEvent | ConversationClosedEvent | ContactOptedOutEvent | ContactOptedInEvent | ContactErasedEvent | ContactBlockLiftedEvent | TemplateStatusChangedEvent | CampaignFinishedEvent | NumberStatusChangedEvent | NumberQualityChangedEvent | WalletLowBalanceEvent | WalletTopUpReceivedEvent | EndpointVerificationEvent | WebhookTestEvent);

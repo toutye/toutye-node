@@ -106,13 +106,15 @@ describe("client", () => {
     expect((calls[1]!.body as { idempotencyKey: string }).idempotencyKey).toBe("order-43");
   });
 
-  it("gives every batch message its own key", async () => {
-    const { client, calls } = fake(json(200, { accepted: 2, refused: 0, results: [] }));
+  it("covers a batch with one key, so the same batch sent again sends once", async () => {
+    const answer = () => json(200, { accepted: 2, refused: 0, results: [] });
+    const { client, calls } = fake(answer(), answer());
     await client.messages.sendBatch({ messages: [{ to: "+1", type: "text", text: { body: "a" } }, { to: "+2", type: "text", text: { body: "b" }, idempotencyKey: "mine" }] });
-    const body = calls[0]!.body as { messages: Array<{ idempotencyKey: string }> };
-    expect(body.messages[0]!.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
-    expect(body.messages[1]!.idempotencyKey).toBe("mine");
-    expect(calls[0]!.headers["idempotency-key"]).toBeTruthy();
+    await client.messages.sendBatch({ messages: [{ to: "+1", type: "text", text: { body: "a" } }] }, { idempotencyKey: "monday" });
+    expect(calls[0]!.headers["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(calls[0]!.body).toEqual({ messages: [{ to: "+1", type: "text", text: { body: "a" } }, { to: "+2", type: "text", text: { body: "b" }, idempotencyKey: "mine" }] });
+    expect(calls[1]!.headers["idempotency-key"]).toBe("monday");
+    expect(calls[1]!.body).toEqual({ messages: [{ to: "+1", type: "text", text: { body: "a" } }] });
   });
 
   it("builds queries, paths and dates", async () => {
@@ -127,13 +129,13 @@ describe("client", () => {
 
   it("uses each operation's method and path", async () => {
     const ok = () => json(200, {});
-    const { client, calls } = fake(...Array.from({ length: 34 }, ok));
+    const { client, calls } = fake(...Array.from({ length: 35 }, ok));
     await client.messages.cancel("m");
     await client.messages.erase("m");
     await client.contacts.create({ phone: "+1" });
-    await client.contacts.list({ tag: "vip" });
+    await client.contacts.list({ tag: "vip", erased: true });
     await client.contacts.get("c");
-    await client.contacts.update("c", { name: "Awa" });
+    await client.contacts.update("c", { name: "Awa", fields: { shoe: null } });
     await client.contacts.delete("c");
     await client.contacts.setConsent("c", { consent: "granted" });
     await client.conversations.list({ status: "open" });
@@ -149,6 +151,7 @@ describe("client", () => {
     await client.campaigns.get("k");
     await client.campaigns.launch("k");
     await client.campaigns.pause("k");
+    await client.campaigns.cancel("k");
     await client.files.upload({ file: new Uint8Array([1, 2, 3]), name: "menu.pdf" });
     await client.account.get();
     await client.account.balance();
@@ -166,7 +169,7 @@ describe("client", () => {
       "POST /v1/messages/m/cancel",
       "DELETE /v1/messages/m",
       "POST /v1/contacts",
-      "GET /v1/contacts?tag=vip",
+      "GET /v1/contacts?tag=vip&erased=true",
       "GET /v1/contacts/c",
       "PATCH /v1/contacts/c",
       "DELETE /v1/contacts/c",
@@ -184,6 +187,7 @@ describe("client", () => {
       "GET /v1/campaigns/k",
       "POST /v1/campaigns/k/launch",
       "POST /v1/campaigns/k/pause",
+      "POST /v1/campaigns/k/cancel",
       "POST /v1/files?name=menu.pdf",
       "GET /v1/account",
       "GET /v1/account/balance",
@@ -198,7 +202,7 @@ describe("client", () => {
       "GET /v1/messages",
       "GET /v1/pricing/quote?to=%2B1&category=marketing",
     ]);
-    expect(calls[5]!.body).toEqual({ name: "Awa" });
+    expect(calls[5]!.body).toEqual({ name: "Awa", fields: { shoe: null } });
     expect(calls[11]!.body).toEqual({ reason: "asks for a person" });
   });
 
@@ -373,11 +377,23 @@ describe("paging", () => {
     expect(calls[1]!.url.searchParams.get("beforeId")).toBe("e1");
   });
 
-  it("reads an unpaged list in one call", async () => {
-    const { client, calls } = fake(json(200, { data: [{ id: "t1" }, { id: "t2" }] }));
+  it("pages templates and campaigns too", async () => {
+    const at = "2026-12-09T10:00:00.000Z";
+    const pages = () => [json(200, { data: [{ id: "a", createdAt: at }], hasMore: true }), json(200, { data: [{ id: "b", createdAt: at }], hasMore: false })];
+    const { client, calls } = fake(...pages(), ...pages());
     const ids: string[] = [];
     for await (const t of client.templates.listAutoPaging({ status: "approved" })) ids.push(t.id);
-    expect(ids).toEqual(["t1", "t2"]);
+    for await (const c of client.campaigns.listAutoPaging()) ids.push(c.id);
+    expect(ids).toEqual(["a", "b", "a", "b"]);
+    expect(Object.fromEntries(calls[1]!.url.searchParams)).toEqual({ status: "approved", before: at, beforeId: "a" });
+    expect(Object.fromEntries(calls[3]!.url.searchParams)).toEqual({ before: at, beforeId: "a" });
+  });
+
+  it("reads an unpaged list in one call", async () => {
+    const { client, calls } = fake(json(200, { data: [{ id: "n1" }, { id: "n2" }] }));
+    const ids: string[] = [];
+    for await (const n of client.numbers.listAutoPaging()) ids.push(n.id);
+    expect(ids).toEqual(["n1", "n2"]);
     expect(calls).toHaveLength(1);
   });
 

@@ -8,7 +8,7 @@ const id = (v: string) => encodeURIComponent(v);
 /**
  * Every item of a list, page after page. Paged lists answer `hasMore`; while it is true the next
  * page is asked with `before` = the last item's time (createdAt; created for events) and
- * `beforeId` = its id. Unpaged lists (no cursor) make one call.
+ * `beforeId` = its id. Numbers and webhook endpoints are not paged: one call.
  */
 async function* autoPage<I extends { id: string }>(
   load: (query: Query) => Promise<{ data: I[]; hasMore?: boolean }>,
@@ -36,27 +36,23 @@ const dates = <Q extends object>(q: Q | undefined, ...keys: string[]): Query => 
   return out;
 };
 
-const withIdempotency = (message: P.SendMessageParams): P.SendMessageParams => ({
-  ...message,
-  ...(message.scheduledAt instanceof Date ? { scheduledAt: message.scheduledAt.toISOString() } : {}),
-  idempotencyKey: message.idempotencyKey ?? randomUUID(),
-});
-
 export class Messages {
   constructor(private readonly core: Core) {}
 
   /** Send a message. An Idempotency-Key is added when you give none, so a retry never sends twice. */
   send(params: P.SendMessageParams, options?: RequestOptions): Promise<T.Message> {
     const key = options?.idempotencyKey ?? params.idempotencyKey ?? randomUUID();
-    const body = { ...withIdempotency(params), idempotencyKey: key };
+    const body = { ...params, idempotencyKey: key };
     return this.core.request({ method: "POST", path: "/v1/messages", body, headers: { "idempotency-key": key }, options });
   }
 
-  /** Send many messages; each gets its own idempotency key when it has none. */
+  /**
+   * Send many messages. The call's Idempotency-Key covers each of them by its place in the list, so
+   * the same list with the same key sends once. A message with its own idempotencyKey keeps it.
+   */
   sendBatch(params: P.SendBatchParams, options?: RequestOptions): Promise<T.BatchAnswer> {
     const key = options?.idempotencyKey ?? randomUUID();
-    const body = { messages: params.messages.map(withIdempotency) };
-    return this.core.request({ method: "POST", path: "/v1/messages/batch", body, headers: { "idempotency-key": key }, options });
+    return this.core.request({ method: "POST", path: "/v1/messages/batch", body: { messages: params.messages }, headers: { "idempotency-key": key }, options });
   }
 
   list(params?: P.MessageListParams, options?: RequestOptions): Promise<T.MessageList> {
@@ -105,7 +101,7 @@ export class Contacts {
     return this.core.request({ method: "PATCH", path: `/v1/contacts/${id(contactId)}`, body: params, options });
   }
 
-  /** Erase a contact (a privacy request). */
+  /** Ask to erase a person's data. It is done within minutes: the event contact.erased says when. */
   delete(contactId: string, options?: RequestOptions): Promise<T.ContactErase> {
     return this.core.request({ method: "DELETE", path: `/v1/contacts/${id(contactId)}`, options });
   }
@@ -148,12 +144,11 @@ export class Templates {
   }
 
   list(params?: P.TemplateListParams, options?: RequestOptions): Promise<T.TemplateList> {
-    return this.core.request({ method: "GET", path: "/v1/templates", query: { ...params }, options });
+    return this.core.request({ method: "GET", path: "/v1/templates", query: dates(params, "before"), options });
   }
 
-  /** All templates (this list is not paged: one call). */
   listAutoPaging(params?: P.TemplateListParams, options?: RequestOptions): AsyncGenerator<T.Template, void, undefined> {
-    return autoPage(() => this.list(params, options), {}, null);
+    return autoPage((q) => this.list(q as P.TemplateListParams, options), dates(params, "before"), "createdAt");
   }
 
   get(templateId: string, options?: RequestOptions): Promise<T.Template> {
@@ -169,17 +164,15 @@ export class Campaigns {
   constructor(private readonly core: Core) {}
 
   create(params: P.CampaignCreateParams, options?: RequestOptions): Promise<T.Campaign> {
-    const body = { ...params, ...(params.scheduledAt instanceof Date ? { scheduledAt: params.scheduledAt.toISOString() } : {}) };
-    return this.core.request({ method: "POST", path: "/v1/campaigns", body, options });
+    return this.core.request({ method: "POST", path: "/v1/campaigns", body: params, options });
   }
 
   list(params?: P.CampaignListParams, options?: RequestOptions): Promise<T.CampaignList> {
-    return this.core.request({ method: "GET", path: "/v1/campaigns", query: { ...params }, options });
+    return this.core.request({ method: "GET", path: "/v1/campaigns", query: dates(params, "before"), options });
   }
 
-  /** All campaigns (this list is not paged: one call). */
   listAutoPaging(params?: P.CampaignListParams, options?: RequestOptions): AsyncGenerator<T.Campaign, void, undefined> {
-    return autoPage(() => this.list(params, options), {}, null);
+    return autoPage((q) => this.list(q as P.CampaignListParams, options), dates(params, "before"), "createdAt");
   }
 
   get(campaignId: string, options?: RequestOptions): Promise<T.Campaign> {
@@ -192,6 +185,11 @@ export class Campaigns {
 
   pause(campaignId: string, options?: RequestOptions): Promise<T.Campaign> {
     return this.core.request({ method: "POST", path: `/v1/campaigns/${id(campaignId)}/pause`, options });
+  }
+
+  /** Stop a scheduled, running or paused campaign for good. */
+  cancel(campaignId: string, options?: RequestOptions): Promise<T.Campaign> {
+    return this.core.request({ method: "POST", path: `/v1/campaigns/${id(campaignId)}/cancel`, options });
   }
 }
 
@@ -298,7 +296,8 @@ export class WebhookEndpoints {
     return this.core.request({ method: "POST", path: `/v1/webhook-endpoints/${id(endpointId)}/verify`, options });
   }
 
-  delete(endpointId: string, options?: RequestOptions): Promise<T.Deleted> {
+  /** Remove an address. The answer says how many waiting events it will not get. */
+  delete(endpointId: string, options?: RequestOptions): Promise<T.WebhookEndpointDeleted> {
     return this.core.request({ method: "DELETE", path: `/v1/webhook-endpoints/${id(endpointId)}`, options });
   }
 }

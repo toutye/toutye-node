@@ -44,9 +44,11 @@ export interface SendMessageParams {
   template?: { id?: string; name?: string; language?: string; parameters?: string[]; components?: Array<Record<string, unknown>> };
   /** Send later. */
   scheduledAt?: string | Date;
+  /** States that this person agreed to marketing: how, and when (without it, now). Not with a test key. */
+  consent?: { note: string; at?: string | Date };
   /** Your own reference, returned on the message and its events. */
   clientRef?: string;
-  /** The same key sends once. The library fills one in when you give none. */
+  /** The same key sends once. */
   idempotencyKey?: string;
 }
 
@@ -85,12 +87,17 @@ export interface ContactCreateParams {
   tags?: string[];
 }
 
-export type ContactUpdateParams = Omit<ContactCreateParams, "phone">;
+export interface ContactUpdateParams extends Omit<ContactCreateParams, "phone" | "fields"> {
+  /** Only the fields named here change; null removes one. */
+  fields?: Record<string, string | null>;
+}
 
 export interface ContactListParams extends PageParams {
   search?: string;
   tag?: string;
   phone?: string;
+  /** true: only the people whose data was erased. They are left out otherwise. */
+  erased?: boolean;
 }
 
 export interface ContactConsentParams {
@@ -107,7 +114,7 @@ export interface ConversationListParams extends PageParams {
 }
 
 export interface ConversationGetParams {
-  /** How many of its latest messages to include. */
+  /** How many of its latest messages to include. hasMore says that there are older ones. */
   limit?: number;
 }
 
@@ -124,7 +131,7 @@ export interface TemplateCreateParams {
   components: Array<Record<string, unknown>>;
 }
 
-export interface TemplateListParams {
+export interface TemplateListParams extends PageParams {
   status?: string;
   language?: string;
   name?: string;
@@ -140,7 +147,7 @@ export interface CampaignCreateParams {
   ratePerMinute?: number;
 }
 
-export interface CampaignListParams {
+export interface CampaignListParams extends PageParams {
   status?: string;
 }
 
@@ -170,6 +177,8 @@ export type WebhookEventType =
   | "conversation.closed"
   | "contact.opted_out"
   | "contact.opted_in"
+  | "contact.erased"
+  | "contact.block_lifted"
   | "template.status_changed"
   | "campaign.finished"
   | "number.status_changed"

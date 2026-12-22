@@ -18,7 +18,7 @@ export interface ClientOptions {
 
 /** Options for one call. */
 export interface RequestOptions {
-  /** For messages.send and messages.sendBatch: the same key sends once. Generated when not given. */
+  /** Only messages.send and messages.sendBatch use it: the same key sends once. Generated when not given. */
   idempotencyKey?: string;
   timeout?: number;
   maxRetries?: number;
