@@ -2,7 +2,7 @@
 //
 //   TOUTYE_API_KEY=... TOUTYE_TO=+2250700000000 node examples/send.ts
 //
-// Optional: TOUTYE_BASE_URL (https://api.staging.toutye.com for staging), TOUTYE_FROM (the id of
+// Optional: TOUTYE_BASE_URL (another address of the API), TOUTYE_FROM (the id of
 // your number that sends; by default your first connected number), TOUTYE_TEXT.
 // Needs Node 22.18+ (type stripping) and `npm run build` first.
 import Toutye, { ToutyeError } from "toutye";

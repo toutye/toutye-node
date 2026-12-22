@@ -72,6 +72,7 @@ const app = express();
 app.post("/toutye", express.raw({ type: "application/json" }), (req, res) => {
   try {
     const event = Toutye.webhooks.verify(req.body, req.headers, process.env.TOUTYE_WEBHOOK_SECRET!);
+    if (event.type === "endpoint.verification") return res.json({ challenge: event.data.challenge });
     if (event.type === "message.delivered") console.log(event.data.messageId);
     res.sendStatus(200);
   } catch (e) {
@@ -80,6 +81,9 @@ app.post("/toutye", express.raw({ type: "application/json" }), (req, res) => {
   }
 });
 ```
+
+When you add the address or press Verify, Toutye posts `endpoint.verification`: answer 200 with its
+`challenge`, as above, or the address stays unverified and gets no events.
 
 The check: `Toutye-Timestamp` is Unix seconds; `Toutye-Signature` is `v1=<hex>`, or several
 separated by commas while a secret change overlaps; hex is HMAC-SHA256 of
@@ -141,7 +145,7 @@ new Toutye({
 
 Each call also takes `{ timeout, maxRetries, signal, idempotencyKey }` as its last argument.
 
-For staging, use `baseUrl: "https://api.staging.toutye.com"` with a staging key.
+A `tt_live_` key sends real messages; a `tt_test_` key only reaches your test phones.
 
 Money is an integer count of micros (1,000,000 micros = 1 unit of your wallet currency). Times
 are ISO 8601 strings; where you pass a time you may also pass a `Date`.
@@ -164,7 +168,7 @@ The bytes are the request body, with the file's type as `Content-Type` (from `co
 
 ```sh
 npm run build
-TOUTYE_API_KEY=... TOUTYE_BASE_URL=https://api.staging.toutye.com TOUTYE_TO=+15550001111 node examples/send.ts
+TOUTYE_API_KEY=... TOUTYE_TO=+15550001111 node examples/send.ts
 ```
 
 ## Licence

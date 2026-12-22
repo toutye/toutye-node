@@ -4,7 +4,7 @@ import { VERSION } from "./version";
 export interface ClientOptions {
   /** Your API key. Defaults to the TOUTYE_API_KEY environment variable. */
   apiKey?: string;
-  /** Defaults to https://api.toutye.com. Staging: https://api.staging.toutye.com. */
+  /** Defaults to https://api.toutye.com. */
   baseUrl?: string;
   /** Milliseconds to wait for each attempt. Default 30000. */
   timeout?: number;

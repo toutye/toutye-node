@@ -37,7 +37,7 @@ function fake(...answers: Answer[]) {
     if (a instanceof Error) throw a;
     return typeof a === "function" ? a(call) : a;
   };
-  const client = new Toutye({ apiKey: "tk_test_123", baseUrl: "https://api.example.test/", fetch: fetchFn as typeof fetch, sleep: async (ms) => void waits.push(ms) });
+  const client = new Toutye({ apiKey: "tt_test_123", baseUrl: "https://api.example.test/", fetch: fetchFn as typeof fetch, sleep: async (ms) => void waits.push(ms) });
   return { client, calls, waits };
 }
 
@@ -73,7 +73,7 @@ describe("client", () => {
   it("takes the key from TOUTYE_API_KEY and refuses to start without one", () => {
     const saved = process.env.TOUTYE_API_KEY;
     try {
-      process.env.TOUTYE_API_KEY = "tk_env";
+      process.env.TOUTYE_API_KEY = "tt_env";
       expect(new Toutye().baseUrl).toBe("https://api.toutye.com");
       delete process.env.TOUTYE_API_KEY;
       expect(() => new Toutye()).toThrow(ToutyeError);
@@ -90,7 +90,7 @@ describe("client", () => {
     const c = calls[0]!;
     expect(c.method).toBe("POST");
     expect(c.url.toString()).toBe("https://api.example.test/v1/messages");
-    expect(c.headers.authorization).toBe("Bearer tk_test_123");
+    expect(c.headers.authorization).toBe("Bearer tt_test_123");
     expect(c.headers["user-agent"]).toBe(`toutye-node/${VERSION}`);
     expect(c.headers["content-type"]).toBe("application/json");
     expect(c.headers["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
